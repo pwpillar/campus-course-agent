@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str
     JWT_EXPIRE_HOURS: int = 24
     JWT_ALGORITHM: str = "HS256"
+
+    # MCP 服务
+    MCP_HOST: str = "127.0.0.1"
+    MCP_PORT: int = 8001
+    MCP_PATH: str = "/mcp"
     
 
     model_config = SettingsConfigDict(
