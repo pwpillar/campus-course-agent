@@ -14,7 +14,12 @@ class Settings(BaseSettings):
     MCP_HOST: str = "127.0.0.1"
     MCP_PORT: int = 8001
     MCP_PATH: str = "/mcp"
-    
+
+    LLM_BASE_URL: str = "https://api.deepseek.com"
+    LLM_API_KEY: str = ""
+    LLM_MODEL_NAME: str = "deepseek-flash"
+    # 预算14：当前简单图为 6 次“模型→工具”往返及最终回答留出步数。
+    AGENT_RECURSION_LIMIT: int = 14
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env", env_file_encoding="utf-8"
