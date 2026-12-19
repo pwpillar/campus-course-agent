@@ -33,15 +33,14 @@
       </el-header>
       <el-container>
         <el-aside width="220px">
-          <el-menu
-            router
-            :default-active="router.currentRoute.value.path"
-            style="height: 100%"
-            default-active="/manager/home"
-          >
+          <el-menu router :default-active="router.currentRoute.value.path" style="height: 100%">
             <el-menu-item index="/manager/home">
               <el-icon><icon-menu /></el-icon>
               <span>系统首页</span>
+            </el-menu-item>
+            <el-menu-item index="/manager/chat">
+              <el-icon><ChatDotRound /></el-icon>
+              课程助手
             </el-menu-item>
             <el-menu-item index="/manager/user" v-if="userInfo?.role === 'admin'">
               <el-icon><User /></el-icon>
@@ -57,7 +56,7 @@
             </el-menu-item>
             <el-menu-item v-if="userInfo?.role !== 'admin'" index="/manager/study-plan">
               <el-icon><Notebook /></el-icon>
-                学习计划
+              学习计划
             </el-menu-item>
             <el-menu-item index="/manager/course" v-if="userInfo?.role === 'admin'">
               <el-icon><Reading /></el-icon>
@@ -77,7 +76,14 @@
 import router from '@/router'
 import { logout } from '@/utils/auth'
 import { useUser } from '@/utils/user'
-import { Menu as IconMenu, User, Reading, Calendar , Notebook} from '@element-plus/icons-vue'
+import {
+  Menu as IconMenu,
+  User,
+  Reading,
+  Calendar,
+  Notebook,
+  ChatDotRound
+} from '@element-plus/icons-vue'
 
 const { userInfo } = useUser()
 
