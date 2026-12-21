@@ -15,6 +15,7 @@ const router = createRouter({
         { path: 'profile', name: 'Profile', component: () => import('@/views/Profile.vue') },
         { path: 'password', name: 'Password', component: () => import('@/views/Password.vue') },
         { path: 'user', name: 'User', component: () => import('@/views/User.vue') },
+        { path: 'documents', name: 'Documents', component: () => import('@/views/Documents.vue') },
         { path: 'course', name: 'Course', component: () => import('@/views/Course.vue') },
         { path: 'schedule', name: 'Schedule', component: () => import('@/views/Schedule.vue') },
         {
