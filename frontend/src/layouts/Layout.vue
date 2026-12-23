@@ -13,7 +13,7 @@
           style="flex: 1; display: flex; align-items: center; font-size: 24px; font-weight: bold"
         >
           <img style="width: 40px" src="@/assets/imgs/logo.png" alt="" />
-          <div style="margin-left: 5px">智能系统</div>
+          <div style="margin-left: 5px">校园课程智能助手</div>
         </div>
         <div>
           <el-dropdown @command="handleCommand">
