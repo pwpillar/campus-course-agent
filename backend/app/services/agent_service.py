@@ -31,6 +31,8 @@ SYSTEM_PROMPT = """你是校园课程智能助手，使用中文回答。
 5. 闲聊直接回答；缺少相应实时查询能力时，说明无法实时查询。
 """
 
+MAX_HISTORY_MESSAGES = 12  # 6轮
+
 
 def _build_model() -> ChatOpenAI:
     """根据配置创建模型的客户端请求，此时尚未发送实际的对话请求"""
@@ -72,6 +74,8 @@ async def _load_mcp_tools(authorization: str):
 
 def _build_messages(history: list[ChatMessage], question: str) -> list[BaseMessage]:
     """根据历史对话构建模型请求"""
+    if len(history) > MAX_HISTORY_MESSAGES:
+        history = history[-MAX_HISTORY_MESSAGES:]
     # 接口角色已由 Literal 校验；按角色选择消息类，保留用户与助手的发言身份
     message_types = {"user": HumanMessage, "assistant": AIMessage}
     messages = [message_types[item.role](content=item.content) for item in history]
@@ -182,7 +186,12 @@ async def stream_ask(question: str, history: list[ChatMessage], authorization: s
                 yield _sse("tool_end", {"name": event["name"]})
             # 每次模型调用结束后收集完整消息，复用最终答案检查。
             elif kind == "on_chat_model_end":
-                model_messages.append(event["data"]["output"])
+                out = event["data"]["output"]
+                model_messages.append(out)
+                usage = getattr(
+                    out, "usage_metadata", None
+                ) or out.response_metadata.get("token_usgae")
+                logger.info("模型单词调用token用量： %s", usage)
 
         result = _read_result(model_messages)
         yield _sse("done", result)

@@ -12,6 +12,7 @@ from app.schemas.schedule import (
     ScheduleUpdateRequest,
 )
 
+
 def _to_response(
     row: Schedule,
     username: str,
@@ -31,8 +32,13 @@ def _to_response(
         location=row.location,
     )
 
+
 def _base_query(
-    db: Session, user_id: int | None = None, class_date: date | None = None
+    db: Session,
+    user_id: int | None = None,  # 按用户筛选，None 不筛选
+    class_date: date | None = None,  # 精确日期筛选（YYYY-MM-DD）
+    date_from: date | None = None,  # 开始日期（含当天）
+    date_to: date | None = None,  # 结束日期（含当天）
 ):
     query = (
         db.query(Schedule, User.username, User.name, Course.name)
@@ -43,17 +49,25 @@ def _base_query(
         query = query.filter(Schedule.user_id == user_id)
     if class_date is not None:
         query = query.filter(Schedule.class_date == class_date)
+        return query
+    if date_from is not None:
+        query = query.filter(Schedule.class_date >= date_from)
+    if date_to is not None:
+        query = query.filter(Schedule.class_date <= date_to)
     return query
+
 
 def list_page_schedules(
     db: Session,
     user_id: int | None = None,
     class_date: date | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     page: int = 1,
     page_size: int = 10,
 ) -> PageResponse:
     """分页查询课表列表"""
-    query = _base_query(db, user_id, class_date)
+    query = _base_query(db, user_id, class_date, date_from, date_to)
     total = query.count()
     rows = (
         query.order_by(Schedule.id.desc())
@@ -71,19 +85,27 @@ def list_page_schedules(
         total=total,
     )
 
+
 def list_schedules(
     db: Session,
     user_id: int | None = None,
     class_date: date | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> PageResponse:
-    """查询全部课表列表  MCP工具使用"""
-    rows = _base_query(db, user_id, class_date).order_by(Schedule.id.desc()).all()
+    """查询课表列表  MCP工具使用 可按日期范围查询"""
+    rows = (
+        _base_query(db, user_id, class_date, date_from, date_to)
+        .order_by(Schedule.id.desc())
+        .all()
+    )
     return [
         _to_response(
             row=row, username=username, user_name=user_name, course_name=course_name
         )
         for row, username, user_name, course_name in rows
     ]
+
 
 def create_schedule(db: Session, data: ScheduleCreateRequest) -> ScheduleResponse:
     """新增课表"""
@@ -102,6 +124,7 @@ def create_schedule(db: Session, data: ScheduleCreateRequest) -> ScheduleRespons
     db.commit()
     db.refresh(row)
     return _to_response(row, user.username, user.name, course.name)
+
 
 def update_schedule(
     db: Session, schedule_id: int, data: ScheduleUpdateRequest
@@ -130,6 +153,7 @@ def update_schedule(
     db.refresh(row)
     return _to_response(row, user.username, user.name, course.name)
 
+
 def delete_schedule(db: Session, schedule_id: int) -> None:
     """删除课表"""
     row = db.query(Schedule).filter(Schedule.id == schedule_id).first()
@@ -138,15 +162,24 @@ def delete_schedule(db: Session, schedule_id: int) -> None:
     db.delete(row)
     db.commit()
 
+
 def list_schedules_as_dict(
     db: Session,
     user_id: int | None = None,
     date_str: str | None = None,  # YYYY-MM-dd
+    date_from: str | None = None,
+    date_to: str | None = None,
 ) -> list[dict]:
-    """查询全部课表列表 返回字典列表  MCP工具使用"""
+    """查询课表列表 返回字典列表  MCP工具使用 可按日期范围进行查询"""
     date_text = (date_str or "").strip()
     class_date = date.fromisoformat(date_text) if date_text else None
-    items = list_schedules(db, user_id, class_date)
+
+    from_text = (date_from or "").strip()
+    to_text = (date_to or "").strip()
+    start = date.fromisoformat(from_text) if from_text else None
+    end = date.fromisoformat(to_text) if to_text else None
+
+    items = list_schedules(db, user_id, class_date, start, end)
     return [
         {
             "date": item.class_date.isoformat(),  # date -> str: YYYY-MM-DD
