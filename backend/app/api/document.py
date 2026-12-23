@@ -63,3 +63,29 @@ def preview_document(
     db: Annotated[Session, Depends(get_db)],
 ):
     return Response.success(data=document_service.preview_document(db, doc_id))
+
+
+@router.post(
+    "/{doc_id}/reingest",
+    summary="重新入库文档",
+    description="管理员清理指定资料的旧向量片段并重新入库。",
+)
+def reingest_document(
+    doc_id: int,
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    return Response.success(data=document_service.reingest_document(db, doc_id))
+
+
+@router.get(
+    "/{doc_id}/chunks",
+    summary="查看文档向量分片",
+    description="管理员查看指定资料在共享向量库中的全部分片。",
+)
+def list_document_chunks(
+    doc_id: int,
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    return Response.success(data=document_service.list_document_chunks(db, doc_id))

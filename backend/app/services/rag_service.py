@@ -5,6 +5,11 @@ from docx import Document
 from pypdf import PdfReader
 
 from app.common.exceptions import BusinessException
+from langchain_chroma import Chroma
+from langchain_openai import OpenAIEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -53,3 +58,116 @@ def extract_document_text(path: Path) -> str:
             message="未能抽取到文本，空白文档或扫描件无法预览", code=400
         )
     return text
+
+
+def _embeddings() -> OpenAIEmbeddings:
+    """创建向量模型客户端；缺少密钥时在调用前给出明确错误。"""
+    # 未配置密钥时先停止，避免将配置缺失误判为远程服务故障。
+    if not settings.EMBEDDING_API_KEY:
+        raise BusinessException(message="请先配置 EMBEDDING_API_KEY", code=500)
+    return OpenAIEmbeddings(
+        api_key=settings.EMBEDDING_API_KEY,
+        base_url=settings.EMBEDDING_BASE_URL,
+        model=settings.EMBEDDING_MODEL,
+        # 兼容本节所用的 OpenAI 兼容服务，避免先按 OpenAI token 规则拆输入。
+        check_embedding_ctx_length=False,
+        # 一次最多提交 32 个片段，较长资料也分批调用 Embedding 接口。
+        chunk_size=32,
+    )
+
+
+def get_vectorstore() -> Chroma:
+    """连接共享的 Chroma 服务并打开课程资料集合。"""
+    return Chroma(
+        collection_name=settings.CHROMA_COLLECTION,
+        embedding_function=_embeddings(),
+        host=settings.CHROMA_HOST,
+        port=settings.CHROMA_PORT,
+    )
+
+
+def delete_by_doc_id(doc_id: int) -> None:
+    """按文档 ID 删除片段；删除操作不需要调用 Embedding 服务。"""
+    store = Chroma(
+        collection_name=settings.CHROMA_COLLECTION,
+        host=settings.CHROMA_HOST,
+        port=settings.CHROMA_PORT,
+    )
+    store.delete(where={"doc_id": str(doc_id)})
+
+
+def _chunk_index(chunk_id: str, fallback: int) -> int:
+    """从 doc-{doc_id}-chunk-{index} 形式的 ID 中解析片段序号。"""
+    try:
+        return int(chunk_id.rsplit("-", 1)[-1])
+    except (ValueError, IndexError):
+        return fallback
+
+
+def list_doc_chunks(doc_id: int) -> list[dict]:
+    """读取一份资料在共享向量库中的全部片段；只读操作不调用 Embedding 服务。"""
+    try:
+        store = Chroma(
+            collection_name=settings.CHROMA_COLLECTION,
+            host=settings.CHROMA_HOST,
+            port=settings.CHROMA_PORT,
+        )
+        result = store.get(
+            where={"doc_id": str(doc_id)},
+            include=["documents", "metadatas"],
+        )
+    except Exception as exc:
+        logger.exception("读取文档向量片段失败，doc_id=%s", doc_id)
+        raise BusinessException(
+            message="读取向量片段失败，请检查 Chroma 服务及后端日志", code=500
+        ) from exc
+
+    chunks = [
+        {
+            "id": chunk_id,
+            "index": _chunk_index(chunk_id, position),
+            "text": text or "",
+            "metadata": metadata or {},
+        }
+        for position, (chunk_id, text, metadata) in enumerate(
+            zip(
+                result.get("ids", []),
+                result.get("documents", []),
+                result.get("metadatas", []),
+            )
+        )
+    ]
+    # Chroma 返回顺序不保证与写入顺序一致，按文档内序号排序便于阅读。
+    chunks.sort(key=lambda item: (item["index"], item["id"]))
+    return chunks
+
+
+def ingest_kb_file(path: Path, source: str, doc_id: int) -> int:
+    """提取文本并写入向量库，返回实际保存的片段数。"""
+    text = extract_document_text(path)
+    splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
+    chunks = splitter.split_text(text)
+    # 没有片段时不能把资料标为“已入库”。
+    if not chunks:
+        raise BusinessException(message="资料分块后没有可入库的文字", code=400)
+
+    metadata = {"source": source, "scope": "kb", "doc_id": str(doc_id)}
+    metadatas = [metadata.copy() for _ in chunks]
+    ids = [f"doc-{doc_id}-chunk-{index}" for index in range(len(chunks))]
+    try:
+        store = get_vectorstore()
+        # 长资料分批写入，避免一次把所有片段交给模型或 Chroma。
+        for offset in range(0, len(chunks), 32):
+            store.add_texts(
+                texts=chunks[offset : offset + 32],
+                metadatas=metadatas[offset : offset + 32],
+                ids=ids[offset : offset + 32],
+            )
+    except BusinessException:
+        raise
+    except Exception as exc:
+        logger.exception("文档向量入库失败，doc_id=%s", doc_id)
+        raise BusinessException(
+            message="向量入库失败，请检查 Embedding 配置及后端日志", code=500
+        ) from exc
+    return len(chunks)

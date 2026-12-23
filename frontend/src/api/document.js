@@ -9,13 +9,21 @@ export function uploadDocumentsApi(files) {
   for (const file of files) {
     data.append('files', file)
   }
-  return request({ url: '/api/documents', method: 'post', data })
+  return request({ url: '/api/documents', method: 'post', data, timeout: 0 })
 }
 
 export function previewDocumentApi(id) {
   return request({ url: `/api/documents/${id}/preview`, method: 'get' })
 }
 
+export function listDocumentChunksApi(id) {
+  return request({ url: `/api/documents/${id}/chunks`, method: 'get' })
+}
+
 export function deleteDocumentApi(id) {
   return request({ url: `/api/documents/${id}`, method: 'delete' })
+}
+
+export function reingestDocumentApi(id) {
+  return request({ url: `/api/documents/${id}/reingest`, method: 'post', timeout: 0 })
 }

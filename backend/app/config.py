@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     # 预算14：当前简单图为 6 次“模型→工具”往返及最终回答留出步数。
     AGENT_RECURSION_LIMIT: int = 14
 
+    # 向量模型与对话模型分开配置。
+    EMBEDDING_API_KEY: str = ""
+    EMBEDDING_BASE_URL: str = "https://api.siliconflow.cn/v1"
+    EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    CHROMA_COLLECTION: str = "course_docs"
+    CHROMA_HOST: str = "127.0.0.1"
+    CHROMA_PORT: int = 8002
+
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env", env_file_encoding="utf-8"
     )
